@@ -421,6 +421,7 @@ const sb = supabase.createClient(SURL, SKEY, {
 
 // --- Sign-in: anyone can view; only signed-in users can make changes ---
 let currentSession = null;
+let showPwBox = false;
 const authBar = document.createElement("div");
 authBar.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:1000;display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:calc(100vw - 24px);" +
   "background:#252525;border:1px solid #3a3a3a;border-radius:8px;padding:8px 10px;font-size:13px;color:#e8e8e8;";
@@ -436,7 +437,29 @@ function renderAuth() {
     const out = document.createElement("button");
     out.textContent = "Sign out"; out.style.cssText = authBtnCss;
     out.onclick = () => sb.auth.signOut();
-    authBar.append(who, out);
+    const setPw = document.createElement("button");
+    setPw.textContent = "Set password"; setPw.style.cssText = authBtnCss;
+    setPw.onclick = () => { showPwBox = !showPwBox; renderAuth(); };
+    authBar.append(who, setPw, out);
+    if (showPwBox) {
+      const npw = document.createElement("input");
+      npw.type = "password"; npw.placeholder = "New password"; npw.autocomplete = "new-password"; npw.style.cssText = authInputCss;
+      const save = document.createElement("button");
+      save.textContent = "Save password"; save.style.cssText = authBtnCss;
+      const savePw = async () => {
+        if (npw.value.length < 6) { alert("Use at least 6 characters."); return; }
+        save.disabled = true;
+        const { error } = await sb.auth.updateUser({ password: npw.value });
+        save.disabled = false;
+        if (error) { alert("Couldn't set password: " + error.message); return; }
+        showPwBox = false; renderAuth();
+        alert("Password saved. Use it to sign in on any of your apps.");
+      };
+      save.onclick = savePw;
+      npw.addEventListener("keydown", e => { if (e.key === "Enter") savePw(); });
+      authBar.append(npw, save);
+      npw.focus();
+    }
   } else {
     const email = document.createElement("input");
     email.type = "email"; email.placeholder = "Email"; email.autocomplete = "username"; email.style.cssText = authInputCss;
@@ -456,7 +479,12 @@ function renderAuth() {
   }
 }
 
-sb.auth.onAuthStateChange((_event, session) => { currentSession = session; renderAuth(); });
+sb.auth.onAuthStateChange((event, session) => {
+  currentSession = session;
+  if (event === "PASSWORD_RECOVERY") showPwBox = true;
+  if (!session) showPwBox = false;
+  renderAuth();
+});
 
 function requireSignIn() {
   if (currentSession) return true;
