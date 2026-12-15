@@ -422,6 +422,14 @@ const sb = supabase.createClient(SURL, SKEY, {
 // --- Sign-in: anyone can view; only signed-in users can make changes ---
 let currentSession = null;
 let showPwBox = false;
+// A reset link that was already used or has expired comes back with an error in the address
+(() => {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("error_code") || h.get("error")) {
+    history.replaceState(null, "", location.pathname + location.search);
+    setTimeout(() => alert("That reset link was already used or has expired. Tap Forgot password to get a new one, then open the newest email."), 0);
+  }
+})();
 const authBar = document.createElement("div");
 authBar.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:1000;display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:calc(100vw - 24px);" +
   "background:#252525;border:1px solid #3a3a3a;border-radius:8px;padding:8px 10px;font-size:13px;color:#e8e8e8;";
@@ -475,7 +483,25 @@ function renderAuth() {
     };
     btn.onclick = go;
     pw.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
-    authBar.append(email, pw, btn);
+    const forgot = document.createElement("button");
+    forgot.textContent = "Forgot password"; forgot.style.cssText = authBtnCss;
+    forgot.onclick = async () => {
+      const addr = email.value.trim() || (prompt("Your email address:") || "").trim();
+      if (!addr) return;
+      forgot.disabled = true;
+      const { error } = await sb.auth.resetPasswordForEmail(addr, { redirectTo: location.origin + location.pathname });
+      forgot.disabled = false;
+      if (error) {
+        if (error.status === 429 || /rate limit/i.test(error.message)) {
+          alert("Supabase only sends about 2 emails an hour. Please wait and try again later. When it arrives, open the newest email.");
+        } else {
+          alert("Couldn't send the reset email: " + error.message);
+        }
+        return;
+      }
+      alert("Reset email sent. Open the newest one and click its link once. You can then set a new password.");
+    };
+    authBar.append(email, pw, btn, forgot);
   }
 }
 
